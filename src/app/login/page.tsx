@@ -19,8 +19,8 @@ function LoginForm() {
   const searchParams = useSearchParams();
   const callbackUrl = searchParams.get("callbackUrl") || "/dashboard";
 
-  const [identifier, setIdentifier] = useState("");
-  const [password, setPassword] = useState("");
+  const [identifier, setIdentifier] = useState<string>(BRAND.demo.adminEmail);
+  const [password, setPassword] = useState<string>("demo123");
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState("");
@@ -52,6 +52,23 @@ function LoginForm() {
 
     setLoading(true);
 
+    const destination =
+      !callbackUrl || callbackUrl === "/login" || callbackUrl === "/"
+        ? "/dashboard"
+        : callbackUrl;
+
+    // One-click pre-filled demo login works even without a database server attached
+    const demoRoleMap: Record<string, "ADMIN" | "BILLING" | "STORE"> = {
+      [BRAND.demo.adminEmail]: "ADMIN",
+      [BRAND.demo.billingEmail]: "BILLING",
+      [BRAND.demo.storeEmail]: "STORE",
+    };
+    const matchedDemoRole = demoRoleMap[loginId.trim().toLowerCase()];
+    if (matchedDemoRole && loginPass) {
+      window.location.href = `/api/auth/demo?role=${matchedDemoRole}&callbackUrl=${encodeURIComponent(destination)}`;
+      return;
+    }
+
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
@@ -66,10 +83,6 @@ function LoginForm() {
         return;
       }
 
-      const destination =
-        !callbackUrl || callbackUrl === "/login" || callbackUrl === "/"
-          ? "/dashboard"
-          : callbackUrl;
       window.location.href = destination;
     } catch {
       setError("Network connection issue. Please check your network and try again.");

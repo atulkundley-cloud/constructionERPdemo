@@ -53,24 +53,16 @@ export function middleware(request: NextRequest) {
     (prefix) => pathname === prefix || pathname.startsWith(prefix + "/")
   );
 
-  // Demo Mode: landing on "/" opens directly into the dashboard via auto-auth
+  // Demo Mode: landing on "/" opens the pre-filled Demo Login page (or dashboard if already signed in)
   if (pathname === "/" && demoEnabled) {
     if (isAuthenticated) {
       return NextResponse.redirect(new URL("/dashboard", request.url));
     }
-    const demoUrl = new URL("/api/auth/demo", request.url);
-    demoUrl.searchParams.set("callbackUrl", "/dashboard");
-    return NextResponse.redirect(demoUrl);
+    return NextResponse.redirect(new URL("/login", request.url));
   }
 
-  // If user tries to access protected page while unauthenticated
+  // If user tries to access protected page while unauthenticated -> show pre-filled Login page
   if (isProtected && !isAuthenticated) {
-    if (demoEnabled) {
-      // Auto-authenticate dedicated demo user and return directly to requested page
-      const demoUrl = new URL("/api/auth/demo", request.url);
-      demoUrl.searchParams.set("callbackUrl", pathname);
-      return NextResponse.redirect(demoUrl);
-    }
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("callbackUrl", pathname);
     return NextResponse.redirect(loginUrl);
