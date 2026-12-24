@@ -1,0 +1,1261 @@
+// Prisma schema for DEMO — Construction Management System
+// Universal Construction & Hardware Business ERP
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  BILLING
+  STORE
+}
+
+enum EntityType {
+  CUSTOMER
+  SUPPLIER
+}
+
+enum PaymentMode {
+  CASH
+  UPI
+  BANK_TRANSFER
+  CHEQUE
+  CREDIT
+  NEFT_RTGS
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PAID
+  PARTIAL
+  CANCELLED
+  VOID
+}
+
+enum QuotationStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  REJECTED
+  CONVERTED
+}
+
+enum MovementType {
+  OPENING
+  PURCHASE
+  SALE
+  PURCHASE_RETURN
+  SALE_RETURN
+  ADJUSTMENT_INCREASE
+  ADJUSTMENT_DECREASE
+  TRANSFER
+  SITE_DISPATCH
+  SITE_RETURN
+}
+
+enum SiteStatus {
+  ACTIVE
+  COMPLETED
+  ON_HOLD
+  INACTIVE
+}
+
+enum DispatchStatus {
+  DRAFT
+  DISPATCHED
+  PARTIAL_RETURN
+  RETURNED
+  CANCELLED
+}
+
+enum SitePaymentStatus {
+  UNPAID
+  PARTIAL
+  PAID
+}
+
+enum ReturnCondition {
+  GOOD
+  DAMAGED
+  PARTIAL_DAMAGED
+  OPENED_PACK
+}
+
+enum ReturnStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum TransferStatus {
+  PENDING
+  IN_TRANSIT
+  RECEIVED
+  CANCELLED
+}
+
+enum SiteLedgerType {
+  OPENING_BALANCE
+  DISPATCH
+  OTHER_CHARGE
+  PAYMENT
+  ADVANCE_PAYMENT
+  CREDIT_NOTE
+  MATERIAL_RETURN
+  TRANSFER_OUT
+  TRANSFER_IN
+  ADJUSTMENT
+}
+
+model User {
+  id           String         @id @default(cuid())
+  name         String
+  username     String?        @unique
+  email        String         @unique
+  passwordHash String
+  role         Role           @default(ADMIN)
+  phone        String?
+  permissions  String?        // JSON string of module -> actions permissions map
+  isActive     Boolean        @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  sales                   Sale[]
+  purchases               Purchase[]
+  quotations              Quotation[]
+  payments                Payment[]
+  expenses                Expense[]
+  movements               StockMovement[]
+  auditLogs               AuditLog[]
+  createdSites            Site[]
+  siteDispatches          SiteDispatch[]
+  siteOtherCharges        SiteOtherCharge[]
+  siteCreditNotes         SiteCreditNote[]
+  siteLedgerEntries       SiteLedgerEntry[]
+  siteReturnsRequested    SiteMaterialReturn[] @relation("ReturnRequestedBy")
+  siteReturnsApproved     SiteMaterialReturn[] @relation("ReturnApprovedBy")
+  siteTransfersDispatched SiteTransfer[]       @relation("TransferDispatchedBy")
+  siteTransfersReceived   SiteTransfer[]       @relation("TransferReceivedBy")
+  measurementSheets       MeasurementSheet[]
+
+  @@map("users")
+}
+
+model Company {
+  id              String   @id @default(cuid())
+  name            String   @default("DEMO")
+  legalName       String?  @default("DEMO Construction Management")
+  gstin           String?
+  pan             String?
+  email           String?
+  phone           String?
+  altPhone        String?
+  address         String?
+  city            String?
+  state           String?  @default("Maharashtra")
+  stateCode       String?  @default("27")
+  pincode         String?
+  logoUrl         String?
+  bankName        String?
+  bankAccountNo   String?
+  bankIfsc        String?
+  bankBranch      String?
+  upiId           String?
+  invoiceTerms    String?  @default("1. Goods once sold will not be taken back.\n2. Interest @18% p.a. will be charged if bill is not paid within due date.\n3. Subject to local jurisdiction only.")
+  invoicePrefix    String   @default("INV-")
+  quotationPrefix  String   @default("QTN-")
+  purchasePrefix   String   @default("PO-")
+  paymentPrefix    String   @default("REC-")
+  sitePrefix        String   @default("SITE-")
+  dispatchPrefix    String   @default("DSP-26/")
+  creditNotePrefix  String   @default("CN-26/")
+  transferPrefix    String   @default("TRF-26/")
+  measurementPrefix String   @default("MS-26/")
+  createdAt         DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("companies")
+}
+
+model Setting {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       String
+  category    String   @default("GENERAL")
+  description String?
+  updatedAt   DateTime @updatedAt
+
+  @@map("settings")
+}
+
+model Category {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String?
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  products    Product[]
+
+  @@map("categories")
+}
+
+model Brand {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String?
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  products    Product[]
+
+  @@map("brands")
+}
+
+model Unit {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  code        String    @unique
+  description String?
+  isDefault   Boolean   @default(false)
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  products    Product[]
+
+  @@map("units")
+}
+
+model Warehouse {
+  id          String          @id @default(cuid())
+  name        String
+  code        String          @unique
+  address     String?
+  isDefault   Boolean         @default(false)
+  isActive    Boolean         @default(true)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  stocks            Stock[]
+  movements         StockMovement[]
+  saleItems         SaleItem[]
+  purchaseItems     PurchaseItem[]
+  siteDispatchItems SiteDispatchItem[]
+  siteReturns       SiteMaterialReturn[]
+
+  @@map("warehouses")
+}
+
+model Product {
+  id             String          @id @default(cuid())
+  name           String
+  sku            String          @unique
+  barcode        String?         @unique
+  description    String?
+  hsnCode        String?
+  purchasePrice  Float           @default(0)
+  salePrice      Float           @default(0)
+  minSalePrice   Float?          @default(0)
+  gstRate        Float           @default(18) // e.g. 0, 5, 12, 18, 28
+  minStockLevel  Float           @default(10)
+  openingStock   Float           @default(0)
+  currentStock   Float           @default(0)
+  isActive       Boolean         @default(true)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  categoryId     String?
+  category       Category?       @relation(fields: [categoryId], references: [id])
+
+  brandId        String?
+  brand          Brand?          @relation(fields: [brandId], references: [id])
+
+  unitId         String
+  unit           Unit            @relation(fields: [unitId], references: [id])
+
+  stocks            Stock[]
+  movements         StockMovement[]
+  saleItems         SaleItem[]
+  purchaseItems     PurchaseItem[]
+  quotationItems    QuotationItem[]
+  siteDispatchItems SiteDispatchItem[]
+  siteReturns       SiteMaterialReturn[]
+  siteTransferItems SiteTransferItem[]
+  siteStocks        SiteMaterialStock[]
+
+  @@index([name])
+  @@index([sku])
+  @@index([categoryId])
+  @@map("products")
+}
+
+model Stock {
+  id          String     @id @default(cuid())
+  productId   String
+  warehouseId String
+  quantity    Float      @default(0)
+  minStock    Float      @default(10)
+  updatedAt   DateTime   @updatedAt
+
+  product     Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  warehouse   Warehouse  @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, warehouseId])
+  @@map("stocks")
+}
+
+model StockMovement {
+  id            String       @id @default(cuid())
+  productId     String
+  warehouseId   String?
+  type          MovementType
+  quantity      Float        // positive or negative
+  balanceAfter  Float
+  referenceType String?      // SALE, PURCHASE, ADJUSTMENT, RETURN
+  referenceId   String?      // Invoice number or PO number
+  reason        String?
+  createdById   String?
+  createdAt     DateTime     @default(now())
+
+  product       Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  warehouse     Warehouse?   @relation(fields: [warehouseId], references: [id])
+  createdBy     User?        @relation(fields: [createdById], references: [id])
+
+  @@index([productId])
+  @@index([createdAt])
+  @@map("stock_movements")
+}
+
+model Customer {
+  id             String         @id @default(cuid())
+  name           String
+  contactPerson  String?
+  mobile         String
+  phone          String?
+  whatsapp       String?
+  email          String?
+  address        String?
+  city           String?
+  state          String         @default("Maharashtra")
+  stateCode      String         @default("27")
+  pincode        String?
+  gstin          String?
+  pan            String?
+  creditLimit    Float          @default(0)
+  openingBalance Float          @default(0)
+  currentBalance Float          @default(0) // positive = receivable from customer
+  totalSales     Float          @default(0)
+  totalPaid      Float          @default(0)
+  notes          String?
+  isActive       Boolean        @default(true)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  sales           Sale[]
+  quotations      Quotation[]
+  payments        Payment[]
+  ledgerEntries   LedgerEntry[]
+  sites             Site[]
+  siteDispatches    SiteDispatch[]
+  siteCreditNotes   SiteCreditNote[]
+  measurementSheets MeasurementSheet[]
+
+  @@index([name])
+  @@index([mobile])
+  @@map("customers")
+}
+
+model Supplier {
+  id             String         @id @default(cuid())
+  name           String
+  contactPerson  String?
+  mobile         String
+  phone          String?
+  whatsapp       String?
+  email          String?
+  address        String?
+  city           String?
+  state          String         @default("Maharashtra")
+  stateCode      String         @default("27")
+  pincode        String?
+  gstin          String?
+  pan            String?
+  openingBalance Float          @default(0)
+  currentBalance Float          @default(0) // positive = payable to supplier
+  totalPurchase  Float          @default(0)
+  totalPaid      Float          @default(0)
+  notes          String?
+  isActive       Boolean        @default(true)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  purchases      Purchase[]
+  payments       Payment[]
+  ledgerEntries  LedgerEntry[]
+
+  @@index([name])
+  @@index([mobile])
+  @@map("suppliers")
+}
+
+model Quotation {
+  id              String          @id @default(cuid())
+  quotationNumber String          @unique
+  date            DateTime        @default(now())
+  validUntil      DateTime?
+  customerId      String
+  status          QuotationStatus @default(DRAFT)
+  subtotal        Float           @default(0)
+  discount        Float           @default(0)
+  taxableAmount   Float           @default(0)
+  cgstAmount      Float           @default(0)
+  sgstAmount      Float           @default(0)
+  igstAmount      Float           @default(0)
+  taxAmount       Float           @default(0)
+  grandTotal      Float           @default(0)
+  notes           String?
+  terms           String?
+  createdById     String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  customer        Customer        @relation(fields: [customerId], references: [id])
+  createdBy       User?           @relation(fields: [createdById], references: [id])
+  items           QuotationItem[]
+  sale            Sale?
+
+  @@index([quotationNumber])
+  @@index([customerId])
+  @@map("quotations")
+}
+
+model QuotationItem {
+  id            String    @id @default(cuid())
+  quotationId   String
+  productId     String
+  description   String?
+  hsnCode       String?
+  unit          String?
+  quantity      Float
+  rate          Float
+  discount      Float     @default(0)
+  taxableAmount Float
+  gstRate       Float     @default(18)
+  cgstAmount    Float     @default(0)
+  sgstAmount    Float     @default(0)
+  igstAmount    Float     @default(0)
+  totalAmount   Float
+
+  quotation     Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  product       Product   @relation(fields: [productId], references: [id])
+
+  @@map("quotation_items")
+}
+
+model Sale {
+  id            String        @id @default(cuid())
+  invoiceNumber String        @unique
+  date          DateTime      @default(now())
+  dueDate       DateTime?
+  customerId    String
+  status        InvoiceStatus @default(ISSUED)
+  paymentMode   PaymentMode   @default(CASH)
+  isInterState  Boolean       @default(false)
+  subtotal      Float         @default(0)
+  discount      Float         @default(0)
+  taxableAmount Float         @default(0)
+  cgstAmount    Float         @default(0)
+  sgstAmount    Float         @default(0)
+  igstAmount    Float         @default(0)
+  taxAmount     Float         @default(0)
+  grandTotal    Float         @default(0)
+  paidAmount    Float         @default(0)
+  balanceAmount Float         @default(0)
+  notes         String?
+  terms         String?
+  quotationId   String?       @unique
+  createdById   String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  customer      Customer      @relation(fields: [customerId], references: [id])
+  quotation     Quotation?    @relation(fields: [quotationId], references: [id])
+  createdBy     User?         @relation(fields: [createdById], references: [id])
+  items         SaleItem[]
+  payments      Payment[]
+  returns       SaleReturn[]
+  ledgerEntries LedgerEntry[]
+
+  @@index([invoiceNumber])
+  @@index([customerId])
+  @@index([date])
+  @@map("sales")
+}
+
+model SaleItem {
+  id            String     @id @default(cuid())
+  saleId        String
+  productId     String
+  warehouseId   String?
+  description   String?
+  hsnCode       String?
+  unit          String?
+  quantity      Float
+  rate          Float
+  discount      Float      @default(0)
+  taxableAmount Float
+  gstRate       Float      @default(18)
+  cgstAmount    Float      @default(0)
+  sgstAmount    Float      @default(0)
+  igstAmount    Float      @default(0)
+  totalAmount   Float
+
+  sale          Sale       @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  product       Product    @relation(fields: [productId], references: [id])
+  warehouse     Warehouse? @relation(fields: [warehouseId], references: [id])
+
+  @@map("sale_items")
+}
+
+model SaleReturn {
+  id           String         @id @default(cuid())
+  returnNumber String         @unique
+  saleId       String
+  customerId   String
+  date         DateTime       @default(now())
+  reason       String?
+  subtotal     Float          @default(0)
+  taxAmount    Float          @default(0)
+  grandTotal   Float          @default(0)
+  refundAmount Float          @default(0)
+  createdById  String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  sale         Sale           @relation(fields: [saleId], references: [id])
+  items        SaleReturnItem[]
+
+  @@map("sale_returns")
+}
+
+model SaleReturnItem {
+  id           String     @id @default(cuid())
+  saleReturnId String
+  productId    String
+  quantity     Float
+  rate         Float
+  gstRate      Float      @default(18)
+  taxAmount    Float      @default(0)
+  totalAmount  Float
+
+  saleReturn   SaleReturn @relation(fields: [saleReturnId], references: [id], onDelete: Cascade)
+
+  @@map("sale_return_items")
+}
+
+model Purchase {
+  id                String        @id @default(cuid())
+  purchaseNumber    String        @unique
+  supplierInvoiceNo String?
+  date              DateTime      @default(now())
+  supplierId        String
+  status            InvoiceStatus @default(ISSUED)
+  paymentMode       PaymentMode   @default(BANK_TRANSFER)
+  isInterState      Boolean       @default(false)
+  subtotal          Float         @default(0)
+  discount          Float         @default(0)
+  taxableAmount     Float         @default(0)
+  cgstAmount        Float         @default(0)
+  sgstAmount        Float         @default(0)
+  igstAmount        Float         @default(0)
+  taxAmount         Float         @default(0)
+  grandTotal        Float         @default(0)
+  paidAmount        Float         @default(0)
+  balanceAmount     Float         @default(0)
+  notes             String?
+  createdById       String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  supplier          Supplier      @relation(fields: [supplierId], references: [id])
+  createdBy         User?         @relation(fields: [createdById], references: [id])
+  items             PurchaseItem[]
+  payments          Payment[]
+  returns           PurchaseReturn[]
+  ledgerEntries     LedgerEntry[]
+
+  @@index([purchaseNumber])
+  @@index([supplierId])
+  @@index([date])
+  @@map("purchases")
+}
+
+model PurchaseItem {
+  id            String     @id @default(cuid())
+  purchaseId    String
+  productId     String
+  warehouseId   String?
+  description   String?
+  hsnCode       String?
+  unit          String?
+  quantity      Float
+  rate          Float
+  discount      Float      @default(0)
+  taxableAmount Float
+  gstRate       Float      @default(18)
+  cgstAmount    Float      @default(0)
+  sgstAmount    Float      @default(0)
+  igstAmount    Float      @default(0)
+  totalAmount   Float
+
+  purchase      Purchase   @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  product       Product    @relation(fields: [productId], references: [id])
+  warehouse     Warehouse? @relation(fields: [warehouseId], references: [id])
+
+  @@map("purchase_items")
+}
+
+model PurchaseReturn {
+  id           String               @id @default(cuid())
+  returnNumber String               @unique
+  purchaseId   String
+  supplierId   String
+  date         DateTime             @default(now())
+  reason       String?
+  subtotal     Float                @default(0)
+  taxAmount    Float                @default(0)
+  grandTotal   Float                @default(0)
+  createdById  String?
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+
+  purchase     Purchase             @relation(fields: [purchaseId], references: [id])
+  items        PurchaseReturnItem[]
+
+  @@map("purchase_returns")
+}
+
+model PurchaseReturnItem {
+  id               String         @id @default(cuid())
+  purchaseReturnId String
+  productId        String
+  quantity         Float
+  rate             Float
+  gstRate          Float          @default(18)
+  taxAmount        Float          @default(0)
+  totalAmount      Float
+
+  purchaseReturn   PurchaseReturn @relation(fields: [purchaseReturnId], references: [id], onDelete: Cascade)
+
+  @@map("purchase_return_items")
+}
+
+model Payment {
+  id                String                  @id @default(cuid())
+  paymentNumber     String                  @unique
+  type              EntityType              // CUSTOMER or SUPPLIER
+  customerId        String?
+  supplierId        String?
+  saleId            String?
+  purchaseId        String?
+  siteId            String?
+  date              DateTime                @default(now())
+  amount            Float
+  allocatedAmount   Float                   @default(0)
+  unallocatedAmount Float                   @default(0)
+  isAdvance         Boolean                 @default(false)
+  paymentMode       PaymentMode             @default(CASH)
+  referenceNo       String?
+  bankName          String?
+  bankDetails       String?
+  chequeNo          String?
+  chequeDate        DateTime?
+  proofUrl          String?
+  notes             String?
+  isLocked          Boolean                 @default(true)
+  createdById       String?
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
+
+  customer          Customer?               @relation(fields: [customerId], references: [id])
+  supplier          Supplier?               @relation(fields: [supplierId], references: [id])
+  sale              Sale?                   @relation(fields: [saleId], references: [id])
+  purchase          Purchase?               @relation(fields: [purchaseId], references: [id])
+  site              Site?                   @relation(fields: [siteId], references: [id])
+  createdBy         User?                   @relation(fields: [createdById], references: [id])
+  ledgerEntries     LedgerEntry[]
+  siteAllocations   SitePaymentAllocation[]
+  siteLedgerEntries SiteLedgerEntry[]
+
+  @@index([paymentNumber])
+  @@index([type])
+  @@index([date])
+  @@index([siteId])
+  @@map("payments")
+}
+
+model ExpenseCategory {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String?
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  expenses    Expense[]
+
+  @@map("expense_categories")
+}
+
+model Expense {
+  id            String          @id @default(cuid())
+  expenseNumber String          @unique
+  categoryId    String
+  date          DateTime        @default(now())
+  amount        Float
+  paymentMode   PaymentMode     @default(CASH)
+  paidTo        String?
+  referenceNo   String?
+  description   String?
+  receiptUrl    String?
+  createdById   String?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  category      ExpenseCategory @relation(fields: [categoryId], references: [id])
+  createdBy     User?           @relation(fields: [createdById], references: [id])
+
+  @@index([expenseNumber])
+  @@index([date])
+  @@map("expenses")
+}
+
+model LedgerEntry {
+  id              String        @id @default(cuid())
+  date            DateTime      @default(now())
+  entityType      EntityType
+  customerId      String?
+  supplierId      String?
+  transactionType String        // INVOICE, PAYMENT, RETURN, OPENING_BALANCE, ADJUSTMENT, SITE_DISPATCH, CREDIT_NOTE, OTHER_CHARGE
+  referenceNo     String?
+  saleId          String?
+  purchaseId      String?
+  paymentId       String?
+  siteId          String?
+  siteDispatchId  String?
+  debit           Float         @default(0) // Increases customer receivable / Decreases supplier payable
+  credit          Float         @default(0) // Decreases customer receivable / Increases supplier payable
+  runningBalance  Float         @default(0)
+  notes           String?
+  createdById     String?
+  createdAt       DateTime      @default(now())
+
+  customer        Customer?     @relation(fields: [customerId], references: [id])
+  supplier        Supplier?     @relation(fields: [supplierId], references: [id])
+  sale            Sale?         @relation(fields: [saleId], references: [id])
+  purchase        Purchase?     @relation(fields: [purchaseId], references: [id])
+  payment         Payment?      @relation(fields: [paymentId], references: [id])
+  site            Site?         @relation(fields: [siteId], references: [id])
+  siteDispatch    SiteDispatch? @relation(fields: [siteDispatchId], references: [id])
+
+  @@index([entityType, customerId])
+  @@index([entityType, supplierId])
+  @@index([siteId])
+  @@index([date])
+  @@map("ledger_entries")
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  userId      String?
+  userName    String?
+  action      String   // CREATE, UPDATE, DELETE, CANCEL, ADJUST
+  module      String   // SALE, PURCHASE, INVENTORY, CUSTOMER, SUPPLIER, PAYMENT, SETTINGS
+  recordId    String?
+  recordTitle String?
+  details     String?  // JSON or text summary
+  ipAddress   String?
+  createdAt   DateTime @default(now())
+
+  user        User?    @relation(fields: [userId], references: [id])
+
+  @@index([module])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// ============================================================
+// SITE MANAGEMENT & SITE-WISE ACCOUNTING MODULE
+// ============================================================
+
+model Site {
+  id                     String                 @id @default(cuid())
+  siteNumber             String                 @unique
+  siteCode               String                 @unique
+  siteName               String
+  customerId             String
+  address                String?
+  city                   String?
+  state                  String                 @default("Maharashtra")
+  stateCode              String                 @default("27")
+  contactPerson          String?
+  mobile                 String
+  startDate              DateTime               @default(now())
+  openingBalance         Float                  @default(0)
+  description            String?
+  status                 SiteStatus             @default(ACTIVE)
+  isArchived             Boolean                @default(false)
+  archivedAt             DateTime?
+  isActive               Boolean                @default(true)
+
+  // Cached accounting totals (always updated atomically in transactions)
+  totalMaterialSupplied  Float                  @default(0)
+  totalOtherCharges      Float                  @default(0)
+  totalCreditNotes       Float                  @default(0)
+  totalReturnsValue      Float                  @default(0)
+  totalPaymentsReceived  Float                  @default(0)
+  totalAllocatedPayments Float                  @default(0)
+  totalAdvanceBalance    Float                  @default(0)
+  outstandingBalance     Float                  @default(0)
+  dispatchCount          Int                    @default(0)
+  lastTransactionDate    DateTime?
+
+  createdById            String?
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
+
+  customer               Customer               @relation(fields: [customerId], references: [id])
+  createdBy              User?                  @relation(fields: [createdById], references: [id])
+  dispatches             SiteDispatch[]
+  payments               Payment[]
+  paymentAllocations     SitePaymentAllocation[]
+  otherCharges           SiteOtherCharge[]
+  returns                SiteMaterialReturn[]
+  creditNotes            SiteCreditNote[]
+  ledgerEntries          SiteLedgerEntry[]
+  customerLedgerEntries  LedgerEntry[]
+  materialStocks         SiteMaterialStock[]
+  transfersOut           SiteTransfer[]         @relation("TransferFromSite")
+  transfersIn            SiteTransfer[]         @relation("TransferToSite")
+  measurementSheets      MeasurementSheet[]
+
+  @@index([customerId])
+  @@index([status])
+  @@index([isArchived])
+  @@index([siteName])
+  @@map("sites")
+}
+
+model SiteMaterialStock {
+  id                     String   @id @default(cuid())
+  siteId                 String
+  productId              String
+  quantityDispatched     Float    @default(0)
+  quantityReturned       Float    @default(0)
+  quantityTransferredOut Float    @default(0)
+  quantityTransferredIn  Float    @default(0)
+  netQuantity            Float    @default(0)
+  avgUnitCost            Float    @default(0)
+  updatedAt              DateTime @updatedAt
+
+  site                   Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  product                Product  @relation(fields: [productId], references: [id])
+
+  @@unique([siteId, productId])
+  @@index([siteId])
+  @@index([productId])
+  @@map("site_material_stocks")
+}
+
+model SiteDispatch {
+  id                    String                  @id @default(cuid())
+  dispatchNumber        String                  @unique
+  dispatchDate          DateTime                @default(now())
+  siteId                String
+  customerId            String
+  status                DispatchStatus          @default(DISPATCHED)
+  paymentStatus         SitePaymentStatus       @default(UNPAID)
+  isInterState          Boolean                 @default(false)
+  subtotal              Float                   @default(0)
+  discountAmount        Float                   @default(0)
+  taxableAmount         Float                   @default(0)
+  cgstAmount            Float                   @default(0)
+  sgstAmount            Float                   @default(0)
+  igstAmount            Float                   @default(0)
+  taxAmount             Float                   @default(0)
+  grandTotal            Float                   @default(0)
+  creditNoteAmount      Float                   @default(0)
+  paidAmount            Float                   @default(0)
+  balanceAmount         Float                   @default(0)
+  vehicleNumber         String?
+  driverName            String?
+  challanNumber         String?
+  remarks               String?
+  attachmentUrl         String?
+  attachmentName        String?
+  idempotencyKey        String?                 @unique
+  isLocked              Boolean                 @default(true)
+  createdById           String?
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+
+  site                  Site                    @relation(fields: [siteId], references: [id])
+  customer              Customer                @relation(fields: [customerId], references: [id])
+  createdBy             User?                   @relation(fields: [createdById], references: [id])
+  items                 SiteDispatchItem[]
+  allocations           SitePaymentAllocation[]
+  returns               SiteMaterialReturn[]
+  creditNotes           SiteCreditNote[]
+  ledgerEntries         SiteLedgerEntry[]
+  customerLedgerEntries LedgerEntry[]
+
+  @@index([siteId])
+  @@index([customerId])
+  @@index([dispatchDate])
+  @@index([challanNumber])
+  @@index([status])
+  @@map("site_dispatches")
+}
+
+model SiteDispatchItem {
+  id               String               @id @default(cuid())
+  dispatchId       String
+  productId        String
+  warehouseId      String
+  description      String?
+  hsnCode          String?
+  unit             String?
+  quantity         Float
+  returnedQuantity Float                @default(0)
+  rate             Float
+  costPrice        Float                @default(0)
+  discountPercent  Float                @default(0)
+  discountAmount   Float                @default(0)
+  taxableAmount    Float
+  gstRate          Float                @default(18)
+  cgstAmount       Float                @default(0)
+  sgstAmount       Float                @default(0)
+  igstAmount       Float                @default(0)
+  totalAmount      Float
+
+  dispatch         SiteDispatch         @relation(fields: [dispatchId], references: [id], onDelete: Cascade)
+  product          Product              @relation(fields: [productId], references: [id])
+  warehouse        Warehouse            @relation(fields: [warehouseId], references: [id])
+  returns          SiteMaterialReturn[]
+
+  @@index([dispatchId])
+  @@index([productId])
+  @@index([warehouseId])
+  @@map("site_dispatch_items")
+}
+
+model SitePaymentAllocation {
+  id          String       @id @default(cuid())
+  paymentId   String
+  siteId      String
+  dispatchId  String
+  amount      Float
+  allocatedAt DateTime     @default(now())
+  notes       String?
+
+  payment     Payment      @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  site        Site         @relation(fields: [siteId], references: [id])
+  dispatch    SiteDispatch @relation(fields: [dispatchId], references: [id])
+
+  @@unique([paymentId, dispatchId])
+  @@index([siteId])
+  @@index([dispatchId])
+  @@map("site_payment_allocations")
+}
+
+model SiteOtherCharge {
+  id            String            @id @default(cuid())
+  chargeNumber  String            @unique
+  siteId        String
+  date          DateTime          @default(now())
+  category      String
+  description   String
+  amount        Float
+  gstRate       Float             @default(0)
+  taxAmount     Float             @default(0)
+  totalAmount   Float
+  isLocked      Boolean           @default(true)
+  createdById   String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  site          Site              @relation(fields: [siteId], references: [id])
+  createdBy     User?             @relation(fields: [createdById], references: [id])
+  ledgerEntries SiteLedgerEntry[]
+
+  @@index([siteId])
+  @@index([date])
+  @@map("site_other_charges")
+}
+
+model SiteMaterialReturn {
+  id              String            @id @default(cuid())
+  returnNumber    String            @unique
+  siteId          String
+  dispatchId      String
+  dispatchItemId  String
+  productId       String
+  warehouseId     String
+  returnDate      DateTime          @default(now())
+  returnQuantity  Float
+  unit            String?
+  rate            Float
+  gstRate         Float             @default(18)
+  taxableAmount   Float
+  cgstAmount      Float             @default(0)
+  sgstAmount      Float             @default(0)
+  igstAmount      Float             @default(0)
+  taxAmount       Float             @default(0)
+  totalAmount     Float
+  reason          String
+  condition       ReturnCondition   @default(GOOD)
+  status          ReturnStatus      @default(PENDING)
+  requestedById   String?
+  approvedById    String?
+  approvedByName  String?
+  approvedAt      DateTime?
+  rejectionReason String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  site            Site              @relation(fields: [siteId], references: [id])
+  dispatch        SiteDispatch      @relation(fields: [dispatchId], references: [id])
+  dispatchItem    SiteDispatchItem  @relation(fields: [dispatchItemId], references: [id])
+  product         Product           @relation(fields: [productId], references: [id])
+  warehouse       Warehouse         @relation(fields: [warehouseId], references: [id])
+  requestedBy     User?             @relation("ReturnRequestedBy", fields: [requestedById], references: [id])
+  approvedBy      User?             @relation("ReturnApprovedBy", fields: [approvedById], references: [id])
+  creditNote      SiteCreditNote?
+  ledgerEntries   SiteLedgerEntry[]
+
+  @@index([siteId])
+  @@index([dispatchId])
+  @@index([status])
+  @@map("site_material_returns")
+}
+
+model SiteCreditNote {
+  id               String              @id @default(cuid())
+  creditNoteNumber String              @unique
+  siteId           String
+  customerId       String
+  dispatchId       String?
+  returnId         String?             @unique
+  date             DateTime            @default(now())
+  taxableAmount    Float               @default(0)
+  cgstAmount       Float               @default(0)
+  sgstAmount       Float               @default(0)
+  igstAmount       Float               @default(0)
+  taxAmount        Float               @default(0)
+  totalAmount      Float
+  reason           String
+  isLocked         Boolean             @default(true)
+  createdById      String?
+  createdAt        DateTime            @default(now())
+
+  site             Site                @relation(fields: [siteId], references: [id])
+  customer         Customer            @relation(fields: [customerId], references: [id])
+  dispatch         SiteDispatch?       @relation(fields: [dispatchId], references: [id])
+  materialReturn   SiteMaterialReturn? @relation(fields: [returnId], references: [id])
+  createdBy        User?               @relation(fields: [createdById], references: [id])
+  ledgerEntries    SiteLedgerEntry[]
+
+  @@index([siteId])
+  @@index([customerId])
+  @@index([date])
+  @@map("site_credit_notes")
+}
+
+model SiteTransfer {
+  id                  String             @id @default(cuid())
+  transferNumber      String             @unique
+  transferDate        DateTime           @default(now())
+  fromSiteId          String
+  toSiteId            String
+  status              TransferStatus     @default(IN_TRANSIT)
+  vehicleNumber       String?
+  driverName          String?
+  challanNumber       String?
+  remarks             String?
+  dispatchedById      String?
+  dispatchedAt        DateTime           @default(now())
+  receivedById        String?
+  receivedByName      String?
+  receivedAt          DateTime?
+  receiptNotes        String?
+  totalEstimatedValue Float              @default(0)
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  fromSite            Site               @relation("TransferFromSite", fields: [fromSiteId], references: [id])
+  toSite              Site               @relation("TransferToSite", fields: [toSiteId], references: [id])
+  dispatchedBy        User?              @relation("TransferDispatchedBy", fields: [dispatchedById], references: [id])
+  receivedBy          User?              @relation("TransferReceivedBy", fields: [receivedById], references: [id])
+  items               SiteTransferItem[]
+  ledgerEntries       SiteLedgerEntry[]
+
+  @@index([fromSiteId])
+  @@index([toSiteId])
+  @@index([status])
+  @@index([transferDate])
+  @@map("site_transfers")
+}
+
+model SiteTransferItem {
+  id            String       @id @default(cuid())
+  transferId    String
+  productId     String
+  unit          String?
+  dispatchedQty Float
+  receivedQty   Float        @default(0)
+  unitCost      Float        @default(0)
+  totalValue    Float        @default(0)
+  remarks       String?
+
+  transfer      SiteTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  product       Product      @relation(fields: [productId], references: [id])
+
+  @@index([transferId])
+  @@index([productId])
+  @@map("site_transfer_items")
+}
+
+model SiteLedgerEntry {
+  id              String              @id @default(cuid())
+  siteId          String
+  date            DateTime            @default(now())
+  transactionType SiteLedgerType
+  referenceNo     String?
+  dispatchId      String?
+  paymentId       String?
+  returnId        String?
+  creditNoteId    String?
+  otherChargeId   String?
+  transferId      String?
+  debit           Float               @default(0)
+  credit          Float               @default(0)
+  runningBalance  Float               @default(0)
+  notes           String?
+  createdById     String?
+  createdAt       DateTime            @default(now())
+
+  site            Site                @relation(fields: [siteId], references: [id])
+  dispatch        SiteDispatch?       @relation(fields: [dispatchId], references: [id])
+  payment         Payment?            @relation(fields: [paymentId], references: [id])
+  materialReturn  SiteMaterialReturn? @relation(fields: [returnId], references: [id])
+  creditNote      SiteCreditNote?     @relation(fields: [creditNoteId], references: [id])
+  otherCharge     SiteOtherCharge?    @relation(fields: [otherChargeId], references: [id])
+  transfer        SiteTransfer?       @relation(fields: [transferId], references: [id])
+  createdBy       User?               @relation(fields: [createdById], references: [id])
+
+  @@index([siteId, date])
+  @@index([transactionType])
+  @@map("site_ledger_entries")
+}
+
+// ============================================================
+// CLIENT MEASUREMENT SHEETS MODULE
+// ============================================================
+
+model MeasurementSheet {
+  id              String   @id @default(cuid())
+  sheetNumber     String   @unique
+  sheetDate       DateTime @default(now())
+  customerId      String
+  siteId          String?
+  companyTitle    String   @default("DEMO")
+  companySubtitle String   @default("100 Business Park, Ring Road Phase 2, Pune - +91 90000 12345")
+  sheetTitle      String   @default("MEASUREMENT SHEET")
+  totalAmount     Float    @default(0)
+  totalDeductions Float    @default(0)
+  restAmount      Float    @default(0)
+  notes           String?
+  isArchived      Boolean  @default(false)
+  createdById     String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  customer        Customer                    @relation(fields: [customerId], references: [id])
+  site            Site?                       @relation(fields: [siteId], references: [id])
+  createdBy       User?                       @relation(fields: [createdById], references: [id])
+  items           MeasurementSheetItem[]
+  deductions      MeasurementSheetDeduction[]
+
+  @@index([customerId])
+  @@index([siteId])
+  @@index([sheetDate])
+  @@index([isArchived])
+  @@map("measurement_sheets")
+}
+
+model MeasurementSheetItem {
+  id             String                @id @default(cuid())
+  sheetId        String
+  sortOrder      Int                   @default(0)
+  serialNumber   String                @default("")
+  title          String
+  mode           String                @default("DIRECT") // DIRECT (row rates) | GROUPED (LESS/ADD rows -> TOTAL <title>)
+  totalLabel     String?
+  unit           String                @default("SQFT")
+  rate           Float?
+  netQty         Float                 @default(0)
+  amount         Float                 @default(0)
+  addSpacerAfter Boolean               @default(false)
+
+  sheet          MeasurementSheet      @relation(fields: [sheetId], references: [id], onDelete: Cascade)
+  rows           MeasurementSheetRow[]
+
+  @@index([sheetId, sortOrder])
+  @@map("measurement_sheet_items")
+}
+
+model MeasurementSheetRow {
+  id         String               @id @default(cuid())
+  itemId     String
+  sortOrder  Int                  @default(0)
+  operation  String               @default("ADD") // ADD | LESS
+  particular String
+  length     Float?
+  breadth    Float?
+  number     Float?
+  manualQty  Float?
+  qty        Float                @default(0)
+  unit       String               @default("SQFT")
+  rate       Float?
+  amount     Float?
+
+  item       MeasurementSheetItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([itemId, sortOrder])
+  @@map("measurement_sheet_rows")
+}
+
+model MeasurementSheetDeduction {
+  id        String           @id @default(cuid())
+  sheetId   String
+  sortOrder Int              @default(0)
+  label     String
+  operator  String           @default("") // "" | "+" | "-"
+  amount    Float            @default(0)
+
+  sheet     MeasurementSheet @relation(fields: [sheetId], references: [id], onDelete: Cascade)
+
+  @@index([sheetId, sortOrder])
+  @@map("measurement_sheet_deductions")
+}
