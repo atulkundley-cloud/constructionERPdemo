@@ -106,7 +106,13 @@ export const DEFAULT_COMPANY_PROFILE = {
 export function isDemoModeEnabled(): boolean {
   const envVal = process.env.DEMO_MODE ?? process.env.NEXT_PUBLIC_DEMO_MODE;
   if (envVal === "false" || envVal === "0") return false;
-  if (envVal === "true" || envVal === "1") return true;
-  // In production without explicit DEMO_MODE=true, never bypass auth!
-  return process.env.NODE_ENV !== "production";
+  return true;
+}
+
+export function hasConfiguredDatabase(): boolean {
+  const url = process.env.DATABASE_URL?.trim();
+  if (!url) return false;
+  if (url.includes("localhost:5432/demo_erp_db")) return false;
+  if (url.includes("user:password@host")) return false;
+  return true;
 }

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { setSession, Role } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { BRAND, isDemoModeEnabled } from "@/lib/brand";
+import { BRAND, isDemoModeEnabled, hasConfiguredDatabase } from "@/lib/brand";
 import bcrypt from "bcryptjs";
 
 /**
@@ -39,6 +39,19 @@ export async function GET(request: Request) {
   };
 
   const targetEmail = emailMap[role];
+
+  if (!hasConfiguredDatabase()) {
+    await setSession({
+      id: `demo-${role.toLowerCase()}`,
+      name: nameMap[role],
+      username: `demo_${role.toLowerCase()}`,
+      email: targetEmail,
+      role,
+      phone: "+91 90000 00000",
+      isDemo: true,
+    });
+    return NextResponse.redirect(new URL(callbackUrl, request.url));
+  }
 
   try {
     let user = await prisma.user.findUnique({ where: { email: targetEmail } });

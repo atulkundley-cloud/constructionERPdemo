@@ -2,9 +2,16 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { recordAudit } from "@/lib/audit";
-import { DEFAULT_COMPANY_PROFILE, BRAND } from "@/lib/brand";
+import { DEFAULT_COMPANY_PROFILE, BRAND, isDemoModeEnabled, hasConfiguredDatabase } from "@/lib/brand";
 
 export async function GET() {
+  if (!hasConfiguredDatabase() && isDemoModeEnabled()) {
+    return NextResponse.json({
+      success: true,
+      demoFallback: true,
+      data: { id: "default-company", ...DEFAULT_COMPANY_PROFILE },
+    });
+  }
   try {
     const company =
       (await prisma.company.findFirst()) ||

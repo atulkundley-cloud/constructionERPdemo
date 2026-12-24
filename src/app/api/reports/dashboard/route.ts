@@ -1,12 +1,90 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
+import { isDemoModeEnabled, hasConfiguredDatabase } from "@/lib/brand";
 
 export async function GET() {
   try {
     const user = await getCurrentUser();
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    if (!hasConfiguredDatabase() && isDemoModeEnabled()) {
+      const todayIso = new Date().toISOString();
+      return NextResponse.json(
+        {
+          success: true,
+          demoFallback: true,
+          data: {
+            role: user.role,
+            kpis: {
+              todaySales: 86812,
+              todaySalesCount: 2,
+              todayPurchase: 66240,
+              todayPurchaseCount: 1,
+              todayCollection: 40000,
+              totalReceivable: 281812,
+              totalPayable: 240000,
+              currentStockValue: 642500,
+              totalProductsCount: 10,
+              lowStockCount: 3,
+            },
+            lowStockItems: [
+              { id: "demo-p1", name: "Exterior Weatherproof Emulsion 20L", sku: "PNT-EXT-20L", currentStock: 12, minStockLevel: 15, purchasePrice: 4100, salePrice: 5050, unit: { code: "LITRE" } },
+              { id: "demo-p2", name: "FR Copper Wire 2.5 sq mm (90m)", sku: "ELEC-WIRE-2.5", currentStock: 18, minStockLevel: 25, purchasePrice: 2150, salePrice: 2650, unit: { code: "BOX" } },
+              { id: "demo-p3", name: "Angle Grinder 100mm (670W)", sku: "TOOL-GRND-100", currentStock: 4, minStockLevel: 6, purchasePrice: 2300, salePrice: 2950, unit: { code: "PCS" } },
+            ],
+            recentSales: [
+              {
+                id: "demo-s1",
+                invoiceNumber: "INV-26/0001",
+                date: todayIso,
+                grandTotal: 86812,
+                paidAmount: 40000,
+                balanceAmount: 46812,
+                status: "PARTIAL",
+                paymentMode: "BANK_TRANSFER",
+                customer: { name: "ABC Infrastructure Pvt. Ltd.", mobile: "9820010001" },
+                items: [],
+              },
+              {
+                id: "demo-s2",
+                invoiceNumber: "INV-26/0002",
+                date: todayIso,
+                grandTotal: 42500,
+                paidAmount: 42500,
+                balanceAmount: 0,
+                status: "PAID",
+                paymentMode: "UPI",
+                customer: { name: "Green Valley Residency LLP", mobile: "9820010003" },
+                items: [],
+              },
+            ],
+            recentPurchases: [
+              {
+                id: "demo-po1",
+                purchaseNumber: "PO-26/0001",
+                date: todayIso,
+                grandTotal: 66240,
+                paidAmount: 30000,
+                balanceAmount: 36240,
+                status: "PARTIAL",
+                paymentMode: "NEFT_RTGS",
+                supplier: { name: "Apex Cement & Aggregates", mobile: "9890020001" },
+                items: [],
+              },
+            ],
+          },
+        },
+        {
+          headers: {
+            "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+            Pragma: "no-cache",
+            Expires: "0",
+          },
+        }
+      );
     }
 
     const today = new Date();

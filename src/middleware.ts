@@ -6,8 +6,7 @@ const SESSION_COOKIE_NAME = "demo_erp_session";
 function isDemoMode(): boolean {
   const val = process.env.DEMO_MODE ?? process.env.NEXT_PUBLIC_DEMO_MODE;
   if (val === "false" || val === "0") return false;
-  if (val === "true" || val === "1") return true;
-  return process.env.NODE_ENV !== "production";
+  return true;
 }
 
 export function middleware(request: NextRequest) {
