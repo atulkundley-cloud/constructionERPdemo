@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import * as XLSX from "xlsx";
 import AppLayout from "@/components/layout/AppLayout";
 import { formatINR, formatDate } from "@/lib/format";
-import { exportToCSV, exportToPDF } from "@/lib/export";
+import { exportToCSV, exportMultiSectionPDF, pdfINR } from "@/lib/export";
 import {
   FileText,
   Printer,
@@ -218,21 +218,89 @@ export default function GSTReportPage() {
   };
 
   const handleExportPDF = () => {
-    exportToPDF({
-      filename: `GSTR1_GSTR3B_${report?.period?.fp || "report"}`,
-      title: `GST Filing Report (GSTR-1 & GSTR-3B) — ${report?.period?.label || ""}`,
-      subtitle: `GSTIN: ${report?.company?.gstin || "-"} | ${report?.company?.legalName || ""}`,
+    if (!report) return;
+    const sumField = (arr: any[], k: string) => arr.reduce((a, r) => a + Number(r[k] || 0), 0);
+    exportMultiSectionPDF({
+      filename: `GSTR1_GSTR3B_${report.company?.gstin || "DEMO"}_${report.period?.fp || "report"}`,
+      title: "GSTR-1 & GSTR-3B Tax Filing Report",
+      subtitle: "CA-Ready Consolidated Outward Supplies, Eligible ITC Set-off, HSN & Document Summary",
+      company: report.company,
+      periodLabel: `Return Period: ${report.period?.label || ""} (${report.period?.fp || ""})`,
       orientation: "landscape",
-      headers: ["Section", "Nature / Description", "Taxable (₹)", "IGST (₹)", "CGST (₹)", "SGST (₹)", "Total Tax (₹)"],
-      rows: [
-        ...g3b.table31.map((r: any) => [r.code, r.label, r.taxable, r.igst, r.cgst, r.sgst, r.igst + r.cgst + r.sgst]),
-        ...g3b.table4.map((r: any) => [r.code, r.label, "-", r.igst, r.cgst, r.sgst, r.igst + r.cgst + r.sgst]),
-      ],
       summaryPairs: [
-        { label: "Total Outward Tax", value: formatINR(s.totalTax) },
-        { label: "Eligible Purchase ITC", value: formatINR(p.totalTax) },
-        { label: "Net Cash Payable", value: formatINR(report?.netTaxPayable || 0) },
+        { label: "Outward Taxable Value", value: pdfINR(s.taxable) },
+        { label: "Output GST Liability", value: pdfINR(s.totalTax) },
+        { label: "Eligible Purchase ITC", value: pdfINR(p.totalTax) },
+        { label: "Net Cash Tax Payable", value: pdfINR(report.netTaxPayable || 0) },
       ],
+      sections: [
+        {
+          title: "GSTR-3B Table 3.1 — Outward Supplies & Liability",
+          headers: ["Section", "Nature of Supply", "Taxable Value", "IGST", "CGST", "SGST", "Cess"],
+          rows: g3b.table31.map((r: any) => [r.code, r.label, pdfINR(r.taxable), pdfINR(r.igst), pdfINR(r.cgst), pdfINR(r.sgst), pdfINR(r.cess)]),
+          rightAlignCols: [2, 3, 4, 5, 6],
+        },
+        {
+          title: "GSTR-3B Table 4 — Eligible ITC (Input Tax Credit)",
+          headers: ["Code", "Details", "IGST", "CGST", "SGST", "Cess"],
+          rows: g3b.table4.map((r: any) => [r.code, r.label, pdfINR(r.igst), pdfINR(r.cgst), pdfINR(r.sgst), pdfINR(r.cess)]),
+          rightAlignCols: [2, 3, 4, 5],
+        },
+        {
+          title: "GSTR-3B Table 6.1 — Head-Wise Tax Set-off & Net Cash Payable",
+          headers: ["Tax Head", "Output Tax", "ITC Utilized", "Net Cash Payable", "Closing ITC Carry-Fwd"],
+          rows: g3b.table61.map((r: any) => [r.head, pdfINR(r.outputTax), pdfINR(r.itcUtilized), pdfINR(r.cashPayable), pdfINR(r.closingItc)]),
+          footerRow: ["TOTAL", pdfINR(s.totalTax), pdfINR(sumField(g3b.table61, "itcUtilized")), pdfINR(report.netTaxPayable), pdfINR(report.excessItcCarryForward)],
+          rightAlignCols: [1, 2, 3, 4],
+        },
+        {
+          title: "GST Rate-Wise Slab Summary",
+          headers: ["GST Rate", "Taxable Value", "IGST", "CGST", "SGST", "Total Tax"],
+          rows: rateRows.map((r: any) => [`${r.rate}%`, pdfINR(r.taxable), pdfINR(r.igst), pdfINR(r.cgst), pdfINR(r.sgst), pdfINR(r.totalTax)]),
+          rightAlignCols: [1, 2, 3, 4, 5],
+        },
+        {
+          title: "GSTR-1 Table 4 — B2B Invoices (Registered Parties)",
+          pageBreakBefore: true,
+          headers: ["Invoice No", "Date", "GSTIN", "Receiver Name", "Place of Supply", "Rate", "Taxable", "IGST", "CGST", "SGST", "Inv. Value"],
+          rows: g1.b2b.map((r: any) => [r.invoiceNumber, formatDate(r.date), r.gstin, r.customerName, r.placeOfSupply, `${r.gstRate}%`, pdfINR(r.taxable), pdfINR(r.igst), pdfINR(r.cgst), pdfINR(r.sgst), pdfINR(r.invoiceValue)]),
+          footerRow: ["TOTAL", "", "", `${g1.b2b.length} entries`, "", "", pdfINR(sumField(g1.b2b, "taxable")), pdfINR(sumField(g1.b2b, "igst")), pdfINR(sumField(g1.b2b, "cgst")), pdfINR(sumField(g1.b2b, "sgst")), pdfINR(sumField(g1.b2b, "invoiceValue"))],
+          rightAlignCols: [5, 6, 7, 8, 9, 10],
+        },
+        {
+          title: "GSTR-1 Table 7 — B2C (Small) Summary",
+          headers: ["Supply Type", "Place of Supply", "Rate", "Taxable Value", "IGST", "CGST", "SGST", "Total Value"],
+          rows: g1.b2cs.map((r: any) => [r.supplyType, r.placeOfSupply, `${r.gstRate}%`, pdfINR(r.taxable), pdfINR(r.igst), pdfINR(r.cgst), pdfINR(r.sgst), pdfINR(r.totalValue)]),
+          rightAlignCols: [2, 3, 4, 5, 6, 7],
+        },
+        {
+          title: "GSTR-1 Table 12 — HSN-Wise Summary of Outward Supplies",
+          headers: ["HSN", "Description", "UQC", "Qty", "Rate", "Total Value", "Taxable", "IGST", "CGST", "SGST"],
+          rows: hsnRows.map((h: any) => [h.hsn, h.description, h.uqc, h.qty, `${h.gstRate}%`, pdfINR(h.totalValue), pdfINR(h.taxable), pdfINR(h.igst), pdfINR(h.cgst), pdfINR(h.sgst)]),
+          footerRow: ["TOTAL", "", "", sumField(hsnRows, "qty"), "", pdfINR(sumField(hsnRows, "totalValue")), pdfINR(sumField(hsnRows, "taxable")), pdfINR(sumField(hsnRows, "igst")), pdfINR(sumField(hsnRows, "cgst")), pdfINR(sumField(hsnRows, "sgst"))],
+          rightAlignCols: [3, 4, 5, 6, 7, 8, 9],
+        },
+        {
+          title: "GSTR-1 Table 9B — Credit / Debit Notes (Sales Returns)",
+          headers: ["Note No", "Date", "Orig. Invoice", "GSTIN", "Party Name", "Taxable", "Total Tax", "Note Value"],
+          rows: g1.cdnr.map((r: any) => [r.noteNumber, formatDate(r.date), r.originalInvoice, r.gstin, r.customerName, pdfINR(r.taxable), pdfINR(r.totalTax), pdfINR(r.noteValue)]),
+          rightAlignCols: [5, 6, 7],
+        },
+        {
+          title: "GSTR-1 Table 13 — Documents Issued Summary",
+          headers: ["Nature of Document", "Sr. No. From", "Sr. No. To", "Total Issued", "Cancelled", "Net Issued"],
+          rows: g1.docSummary.map((d: any) => [d.docType, d.fromSerial, d.toSerial, d.totalNumber, d.cancelled, d.netIssued]),
+          rightAlignCols: [3, 4, 5],
+        },
+        {
+          title: "Inward Supplies — Eligible Purchase ITC Register (GSTR-2B Match)",
+          headers: ["PO / Bill", "Supp. Invoice", "Date", "Supplier GSTIN", "Supplier Name", "Taxable", "IGST", "CGST", "SGST", "Total Value"],
+          rows: purchaseRows.map((r: any) => [r.purchaseNumber, r.supplierInvoiceNo, formatDate(r.date), r.gstin, r.supplierName, pdfINR(r.taxable), pdfINR(r.igst), pdfINR(r.cgst), pdfINR(r.sgst), pdfINR(r.totalValue)]),
+          footerRow: ["TOTAL", "", "", `${purchaseRows.length} bills`, "", pdfINR(sumField(purchaseRows, "taxable")), pdfINR(sumField(purchaseRows, "igst")), pdfINR(sumField(purchaseRows, "cgst")), pdfINR(sumField(purchaseRows, "sgst")), pdfINR(sumField(purchaseRows, "totalValue"))],
+          rightAlignCols: [5, 6, 7, 8, 9],
+        },
+      ],
+      footerNote: `GSTR-1 & GSTR-3B Working Statement | GSTIN: ${report.company?.gstin || "-"} | Subject to CA verification before portal filing.`,
     });
   };
 

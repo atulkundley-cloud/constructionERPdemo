@@ -70,12 +70,17 @@
   background: #94a3b8;
 }
 
-/* Print Invoice Styling */
+/* Print Invoice & Executive Report Styling */
 @media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
   body {
     background: white !important;
-    color: black !important;
-    font-size: 11pt !important;
+    color: #0f172a !important;
+    font-size: 9.5pt !important;
   }
 
   .no-print,
@@ -90,6 +95,11 @@
     display: block !important;
   }
 
+  main {
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+
   .printable-area {
     margin: 0 !important;
     padding: 0 !important;
@@ -98,9 +108,31 @@
     width: 100% !important;
   }
 
+  table {
+    border-collapse: collapse !important;
+    width: 100% !important;
+  }
+
+  thead {
+    display: table-header-group !important;
+  }
+
+  tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  th, td {
+    border-color: #cbd5e1 !important;
+  }
+
+  .rounded-xl {
+    break-inside: avoid !important;
+  }
+
   @page {
-    margin: 10mm;
-    size: A4 portrait;
+    margin: 9mm 10mm;
+    size: A4;
   }
 }
 

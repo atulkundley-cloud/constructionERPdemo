@@ -6,7 +6,7 @@ import SiteSubNav from "@/components/sites/SiteSubNav";
 import DateFilterBar, { DatePreset } from "@/components/sites/DateFilterBar";
 import StatusBadge from "@/components/ui/StatusBadge";
 import { formatINR, formatDate } from "@/lib/format";
-import { exportToExcel, exportToPDF } from "@/lib/export";
+import { exportToExcel, exportToPDF, pdfINR } from "@/lib/export";
 import {
   ClipboardCheck,
   FileSpreadsheet,
@@ -40,6 +40,7 @@ const REPORT_TABS: { id: ReportTab; label: string }[] = [
 export default function ConsolidatedSiteReportsPage() {
   const [activeReport, setActiveReport] = useState<ReportTab>("material_supply");
   const [data, setData] = useState<any>(null);
+  const [company, setCompany] = useState<any>(null);
   const [sites, setSites] = useState<any[]>([]);
   const [customers, setCustomers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -57,18 +58,21 @@ export default function ConsolidatedSiteReportsPage() {
       if (preset === "custom" && startDate) q.set("startDate", startDate);
       if (preset === "custom" && endDate) q.set("endDate", endDate);
 
-      const [repRes, metaRes, custRes] = await Promise.all([
+      const [repRes, metaRes, custRes, compRes] = await Promise.all([
         fetch(`/api/sites/reports?${q.toString()}`),
         fetch("/api/sites/meta"),
         fetch("/api/customers"),
+        fetch("/api/company"),
       ]);
       const repJson = await repRes.json();
       const metaJson = await metaRes.json();
       const custJson = await custRes.json();
+      const compJson = await compRes.json();
 
       if (repJson.success) setData(repJson.data);
       if (metaJson.success) setSites(metaJson.data.sites || []);
       if (custJson.success) setCustomers(custJson.data || []);
+      if (compJson.success) setCompany(compJson.data);
     } finally {
       setLoading(false);
     }
@@ -155,12 +159,27 @@ export default function ConsolidatedSiteReportsPage() {
 
   const handleExportPDF = () => {
     const { title, headers, rows } = getExportTable();
+    const formattedRows = rows.map((row) =>
+      row.map((val, idx) =>
+        typeof val === "number" && /INR|Sales|Value|Tax|Amount|Cash|UPI|Bank|Cheque|Allocated|Advance|Collected|Opening|Charges|Notes|Debit|Payments|Outstanding|Bal|Cost/i.test(headers[idx] || "")
+          ? pdfINR(val)
+          : val
+      )
+    );
     exportToPDF({
       filename: `${title.replace(/\s+/g, "_")}_${new Date().toISOString().slice(0, 10)}`,
       title,
-      subtitle: `Period: ${preset.toUpperCase()}`,
+      subtitle: "Consolidated Construction Site Management Statement",
+      company,
+      periodLabel: `Period: ${preset.toUpperCase()}`,
+      summaryPairs: [
+        { label: "Total Records", value: String(rows.length) },
+        { label: "Selected Site", value: siteId === "ALL" ? "All Sites" : siteId },
+        { label: "Date Filter", value: preset.toUpperCase() },
+      ],
       headers,
-      rows,
+      rows: formattedRows,
+      showSignatory: true,
     });
   };
 
